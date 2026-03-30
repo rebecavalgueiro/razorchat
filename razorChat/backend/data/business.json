@@ -1,0 +1,33 @@
+{
+  "name": "Recreio Barbearia Infantil",
+  "segment": "Barbearia Infantil",
+  "description": "O Barbearia infantil e adulto mais divertido da cidade!\n\nEspecialista em corte infantil, espaço interativo e divertido com cadeira carrinho, cadeira personalizada para crianças, videogame, TV e brinquedos.",
+  "address": "",
+  "hours": "",
+  "phone": "",
+  "email": "",
+  "website": "",
+  "socialMedia": {
+    "instagram": "@recreiosalaoinfantil",
+    "facebook": ""
+  },
+  "customFields": [],
+  "units": [
+    {
+      "id": "unit_of36jx9b",
+      "name": "Boa Viagem",
+      "address": "Rua Ernesto de Paula Santos, 550",
+      "phone": "81992100643",
+      "hours": "Seg-Sex 09h-19h, Sab 9h-18h",
+      "email": ""
+    },
+    {
+      "id": "unit_ozd4zexz",
+      "name": "Candeias",
+      "address": "Avenida Presidente Kennedy, 5341 - Sala 06",
+      "phone": "81992100643",
+      "hours": "Seg-Sex 09h-19h, Sab 9h-16h",
+      "email": ""
+    }
+  ]
+}

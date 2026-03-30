@@ -1,0 +1,78 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-bg text-gray-100 font-sans;
+  }
+}
+
+@layer components {
+  .input-field {
+    @apply w-full bg-surface-2 border border-border rounded-lg px-4 py-2.5 text-gray-100
+           placeholder-muted text-sm outline-none transition-all duration-200
+           focus:border-primary focus:ring-1 focus:ring-primary/30;
+  }
+
+  .btn-primary {
+    @apply bg-primary hover:bg-primary-dark text-bg font-semibold px-4 py-2.5 rounded-lg
+           transition-all duration-200 flex items-center gap-2 text-sm;
+  }
+
+  .btn-secondary {
+    @apply bg-surface border border-border hover:border-primary/50 text-gray-300 hover:text-white
+           font-medium px-4 py-2.5 rounded-lg transition-all duration-200 flex items-center gap-2 text-sm;
+  }
+
+  .btn-danger {
+    @apply bg-danger/10 hover:bg-danger/20 border border-danger/30 text-danger
+           font-medium px-4 py-2.5 rounded-lg transition-all duration-200 flex items-center gap-2 text-sm;
+  }
+
+  .card {
+    @apply bg-surface border border-border rounded-xl p-4 animate-fade-in;
+  }
+
+  .badge {
+    @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium;
+  }
+
+  .section-title {
+    @apply font-display text-white;
+  }
+
+  .page-label {
+    @apply text-xs font-medium text-muted uppercase tracking-widest;
+  }
+}
+
+/* Toggle thumb transition */
+.toggle-thumb {
+  transition: transform 0.2s ease;
+}
+
+/* Progress bar shine effect */
+.progress-shine {
+  background: linear-gradient(90deg, #A8895E 0%, #C8A97E 35%, #E2C99A 50%, #C8A97E 65%, #A8895E 100%);
+  background-size: 200% auto;
+  animation: progressShine 2s linear infinite;
+}
+
+@keyframes progressShine {
+  0% { background-position: -200% center; }
+  100% { background-position: 200% center; }
+}
+
+/* Animated skeleton */
+@keyframes skeleton-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.skeleton {
+  background: linear-gradient(90deg, #1E1E1E 25%, #2A2A2A 50%, #1E1E1E 75%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.5s infinite;
+  border-radius: 6px;
+}

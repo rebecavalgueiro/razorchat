@@ -1,0 +1,58 @@
+[
+  {
+    "id": "novo_lead",
+    "label": "Novo Lead",
+    "color": "#3b82f6",
+    "order": 1,
+    "isDefault": true
+  },
+  {
+    "id": "em_conversa",
+    "label": "Em Conversa",
+    "color": "#f59e0b",
+    "order": 2,
+    "isDefault": true
+  },
+  {
+    "id": "proposta",
+    "label": "Proposta Enviada",
+    "color": "#8b5cf6",
+    "order": 3,
+    "isDefault": true
+  },
+  {
+    "id": "negociacao",
+    "label": "Negociação",
+    "color": "#ec4899",
+    "order": 4,
+    "isDefault": true
+  },
+  {
+    "id": "cliente",
+    "label": "Cliente",
+    "color": "#25D366",
+    "order": 5,
+    "isDefault": true
+  },
+  {
+    "id": "sem_interesse",
+    "label": "Sem Interesse",
+    "color": "#6b7280",
+    "order": 6,
+    "isDefault": true
+  },
+  {
+    "id": "perdido",
+    "label": "Perdido",
+    "color": "#ef4444",
+    "order": 7,
+    "isDefault": true
+  },
+  {
+    "id": "col_6d6ea3db",
+    "label": "Funcionário/Fornecedor",
+    "color": "#f97316",
+    "order": 8,
+    "isDefault": false
+  }
+]

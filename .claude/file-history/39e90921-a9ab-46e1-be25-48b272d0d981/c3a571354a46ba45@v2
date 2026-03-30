@@ -1,0 +1,194 @@
+import fs from 'fs/promises'
+import { existsSync, mkdirSync } from 'fs'
+import path from 'path'
+import { fileURLToPath } from 'url'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const DATA_DIR = path.join(__dirname, '../../data')
+
+// Ensure data directory exists
+if (!existsSync(DATA_DIR)) mkdirSync(DATA_DIR, { recursive: true })
+
+const FILES = {
+  connections: path.join(DATA_DIR, 'connections.json'),
+  business: path.join(DATA_DIR, 'business.json'),
+  rules: path.join(DATA_DIR, 'rules.json'),
+  blastHistory: path.join(DATA_DIR, 'blastHistory.json'),
+  automationLog: path.join(DATA_DIR, 'automationLog.json'),
+  cooldowns: path.join(DATA_DIR, 'cooldowns.json'),
+}
+
+const DEFAULTS = {
+  connections: [],
+  business: {
+    name: '',
+    segment: '',
+    description: '',
+    address: '',
+    hours: '',
+    phone: '',
+    email: '',
+    website: '',
+    socialMedia: { instagram: '', facebook: '' },
+    customFields: [],
+  },
+  rules: [],
+  blastHistory: [],
+  automationLog: [],
+  cooldowns: [],
+}
+
+async function readFile(key) {
+  try {
+    const raw = await fs.readFile(FILES[key], 'utf-8')
+    return JSON.parse(raw)
+  } catch {
+    return DEFAULTS[key]
+  }
+}
+
+async function writeFile(key, data) {
+  await fs.writeFile(FILES[key], JSON.stringify(data, null, 2), 'utf-8')
+}
+
+// --- Connections ---
+export async function getConnections() {
+  return readFile('connections')
+}
+
+export async function getConnection(id) {
+  const list = await getConnections()
+  return list.find((c) => c.id === id) || null
+}
+
+export async function saveConnection(conn) {
+  const list = await getConnections()
+  const idx = list.findIndex((c) => c.id === conn.id)
+  if (idx >= 0) list[idx] = { ...list[idx], ...conn }
+  else list.push(conn)
+  await writeFile('connections', list)
+}
+
+export async function updateConnection(id, updates) {
+  const list = await getConnections()
+  const idx = list.findIndex((c) => c.id === id)
+  if (idx >= 0) {
+    list[idx] = { ...list[idx], ...updates }
+    await writeFile('connections', list)
+    return list[idx]
+  }
+  return null
+}
+
+export async function deleteConnection(id) {
+  const list = await getConnections()
+  const filtered = list.filter((c) => c.id !== id)
+  await writeFile('connections', filtered)
+}
+
+// --- Business ---
+export async function getBusiness() {
+  return readFile('business')
+}
+
+export async function saveBusiness(data) {
+  await writeFile('business', data)
+}
+
+// --- Rules ---
+export async function getRules() {
+  return readFile('rules')
+}
+
+export async function getRule(id) {
+  const list = await getRules()
+  return list.find((r) => r.id === id) || null
+}
+
+export async function saveRule(rule) {
+  const list = await getRules()
+  const idx = list.findIndex((r) => r.id === rule.id)
+  if (idx >= 0) list[idx] = rule
+  else list.push(rule)
+  await writeFile('rules', list)
+  return rule
+}
+
+export async function updateRule(id, updates) {
+  const list = await getRules()
+  const idx = list.findIndex((r) => r.id === id)
+  if (idx < 0) return null
+  list[idx] = { ...list[idx], ...updates }
+  await writeFile('rules', list)
+  return list[idx]
+}
+
+export async function deleteRule(id) {
+  const list = await getRules()
+  await writeFile('rules', list.filter((r) => r.id !== id))
+}
+
+export async function getRulesByConnection(connectionId) {
+  const list = await getRules()
+  return list
+    .filter((r) => r.connectionId === connectionId && r.enabled)
+    .sort((a, b) => (a.priority || 99) - (b.priority || 99))
+}
+
+// --- Blast History ---
+export async function getBlastHistory() {
+  return readFile('blastHistory')
+}
+
+export async function saveBlast(blast) {
+  const list = await getBlastHistory()
+  const idx = list.findIndex((b) => b.id === blast.id)
+  if (idx >= 0) list[idx] = blast
+  else list.unshift(blast)
+  // Keep last 500
+  await writeFile('blastHistory', list.slice(0, 500))
+}
+
+export async function getBlast(id) {
+  const list = await getBlastHistory()
+  return list.find((b) => b.id === id) || null
+}
+
+// --- Automation Log ---
+export async function addAutomationLog(entry) {
+  const list = await readFile('automationLog')
+  list.unshift({ ...entry, timestamp: new Date().toISOString() })
+  await writeFile('automationLog', list.slice(0, 1000))
+}
+
+export async function getAutomationLog({ connectionId, limit = 50, offset = 0 } = {}) {
+  let list = await readFile('automationLog')
+  if (connectionId) list = list.filter((e) => e.connectionId === connectionId)
+  return list.slice(offset, offset + limit)
+}
+
+// --- Cooldowns ---
+export async function getCooldown(connectionId, phone, ruleId) {
+  const list = await readFile('cooldowns')
+  return list.find(
+    (c) => c.connectionId === connectionId && c.phone === phone && c.ruleId === ruleId
+  ) || null
+}
+
+export async function setCooldown(connectionId, phone, ruleId) {
+  const list = await readFile('cooldowns')
+  const idx = list.findIndex(
+    (c) => c.connectionId === connectionId && c.phone === phone && c.ruleId === ruleId
+  )
+  const entry = { connectionId, phone, ruleId, lastFiredAt: Date.now() }
+  if (idx >= 0) list[idx] = entry
+  else list.push(entry)
+  // Cleanup old cooldowns (older than 24h)
+  const cutoff = Date.now() - 24 * 60 * 60 * 1000
+  await writeFile('cooldowns', list.filter((c) => c.lastFiredAt > cutoff))
+}
+
+export async function getContactFirstMessage(connectionId, phone) {
+  const log = await readFile('automationLog')
+  return log.find((e) => e.connectionId === connectionId && e.phone === phone) || null
+}

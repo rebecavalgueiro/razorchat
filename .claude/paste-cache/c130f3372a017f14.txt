@@ -1,0 +1,484 @@
+pp: CRM Kanban + Gestão de Leads
+
+## Contexto
+
+Este prompt é uma **expansão do sistema já existente** (automação de respostas + disparo em massa via Baileys). Você deve **adicionar** ao projeto atual — sem quebrar nada que já funciona — um módulo completo de **CRM Kanban** para gestão de leads via WhatsApp.
+
+O sistema já possui:
+- Conexões WhatsApp via Baileys
+- Motor de automação com regras de resposta
+- Disparo em massa
+- Informações do negócio
+- Backend Node.js (porta 3001) + Frontend React/Vite (porta 5173)
+- IP local: `31.97.241.99`
+
+---
+
+## O que deve ser adicionado
+
+### 1. CRM Kanban de Leads
+### 2. Métricas e Filtros de Leads
+### 3. Sistema de Etiquetas
+### 4. Follow-up Automático (mensagem para quem não respondeu)
+
+---
+
+## BACKEND — Expansão
+
+### Novos arquivos de dados (`/data/`)
+
+#### `leads.json`
+```json
+[
+  {
+    "id": "lead_abc123",
+    "phone": "5511999990000",
+    "name": "João Silva",
+    "connectionId": "conn_xyz",
+    "column": "novo_lead",
+    "tags": ["novo_lead", "instagram"],
+    "assignedTo": null,
+    "firstContactAt": "2026-03-20T10:00:00Z",
+    "lastMessageAt": "2026-03-22T14:30:00Z",
+    "lastMessageFrom": "contact",
+    "lastMessageBody": "Quero saber sobre os preços",
+    "notes": "Veio pelo Instagram Stories",
+    "archived": false,
+    "wonAt": null,
+    "lostAt": null,
+    "lostReason": null,
+    "customFields": {},
+    "createdAt": "2026-03-20T10:00:00Z",
+    "updatedAt": "2026-03-22T14:30:00Z"
+  }
+]
+```
+
+#### `columns.json` — Colunas do Kanban (editáveis pelo usuário)
+```json
+[
+  { "id": "novo_lead",    "label": "Novo Lead",       "color": "#3b82f6", "order": 1, "isDefault": true },
+  { "id": "em_conversa",  "label": "Em Conversa",     "color": "#f59e0b", "order": 2, "isDefault": true },
+  { "id": "proposta",     "label": "Proposta Enviada","color": "#8b5cf6", "order": 3, "isDefault": true },
+  { "id": "negociacao",   "label": "Negociação",      "color": "#ec4899", "order": 4, "isDefault": true },
+  { "id": "cliente",      "label": "Cliente",         "color": "#25D366", "order": 5, "isDefault": true },
+  { "id": "sem_interesse","label": "Sem Interesse",   "color": "#6b7280", "order": 6, "isDefault": true },
+  { "id": "perdido",      "label": "Perdido",         "color": "#ef4444", "order": 7, "isDefault": true }
+]
+```
+
+#### `tags.json`
+```json
+[
+  { "id": "novo_lead",   "label": "Novo Lead",    "color": "#3b82f6" },
+  { "id": "em_conversa", "label": "Em Conversa",  "color": "#f59e0b" },
+  { "id": "cliente",     "label": "Cliente",      "color": "#25D366" },
+  { "id": "vip",         "label": "VIP",          "color": "#fbbf24" },
+  { "id": "urgente",     "label": "Urgente",      "color": "#ef4444" },
+  { "id": "indicacao",   "label": "Indicação",    "color": "#8b5cf6" },
+  { "id": "instagram",   "label": "Instagram",    "color": "#ec4899" },
+  { "id": "site",        "label": "Site",         "color": "#06b6d4" },
+  { "id": "sem_resposta","label": "Sem Resposta", "color": "#6b7280" },
+  { "id": "follow_up",   "label": "Follow-up",    "color": "#f97316" }
+]
+```
+
+#### `followUpQueue.json` — Fila de follow-ups agendados
+```json
+[
+  {
+    "id": "fu_abc",
+    "leadId": "lead_abc123",
+    "connectionId": "conn_xyz",
+    "scheduledAt": "2026-03-23T09:00:00Z",
+    "message": "Oi {contact.name}, tudo bem? Você chegou a ver nossa proposta?",
+    "type": "text | file",
+    "fileUrl": null,
+    "caption": null,
+    "status": "pending | sent | cancelled | failed",
+    "sentAt": null,
+    "createdAt": "2026-03-22T15:00:00Z"
+  }
+]
+```
+
+---
+
+### Novos Endpoints REST
+
+#### Leads
+| Método | Rota | Descrição |
+|--------|------|-----------|
+| GET | `/api/leads` | Lista leads com filtros via query params |
+| GET | `/api/leads/:id` | Detalhe de um lead |
+| POST | `/api/leads` | Cria lead manualmente |
+| PUT | `/api/leads/:id` | Atualiza lead (nome, notas, campos) |
+| PATCH | `/api/leads/:id/column` | Move lead para outra coluna |
+| PATCH | `/api/leads/:id/tags` | Atualiza etiquetas do lead |
+| PATCH | `/api/leads/:id/archive` | Arquiva/desarquiva lead |
+| DELETE | `/api/leads/:id` | Remove lead |
+
+#### Query params para `GET /api/leads`
+```
+?column=novo_lead
+?tags=urgente,vip
+?connectionId=conn_xyz
+?search=João
+?from=2026-03-01&to=2026-03-31         ← filtro por data de criação
+?lastMessageFrom=contact                 ← "contact" ou "us"
+?noReplyAfterMinutes=60                  ← leads sem resposta deles há X min
+?archived=false
+?page=1&limit=50
+```
+
+#### Colunas do Kanban
+| Método | Rota | Descrição |
+|--------|------|-----------|
+| GET | `/api/columns` | Lista todas as colunas |
+| POST | `/api/columns` | Cria nova coluna |
+| PUT | `/api/columns/:id` | Edita label/cor da coluna |
+| PATCH | `/api/columns/reorder` | Reordena colunas (array de ids) |
+| DELETE | `/api/columns/:id` | Remove coluna (mover leads para outra) |
+
+#### Etiquetas
+| Método | Rota | Descrição |
+|--------|------|-----------|
+| GET | `/api/tags` | Lista todas as etiquetas |
+| POST | `/api/tags` | Cria etiqueta |
+| PUT | `/api/tags/:id` | Edita etiqueta |
+| DELETE | `/api/tags/:id` | Remove etiqueta |
+
+#### Métricas
+| Método | Rota | Descrição |
+|--------|------|-----------|
+| GET | `/api/metrics/leads` | Métricas gerais com filtros de período |
+| GET | `/api/metrics/leads/timeline` | Leads por período (hora/dia/semana/mês) |
+| GET | `/api/metrics/leads/by-column` | Contagem por coluna |
+| GET | `/api/metrics/leads/by-tag` | Contagem por etiqueta |
+| GET | `/api/metrics/leads/no-reply` | Leads aguardando resposta |
+
+#### Follow-up
+| Método | Rota | Descrição |
+|--------|------|-----------|
+| GET | `/api/followups` | Lista follow-ups agendados |
+| POST | `/api/followups` | Agenda follow-up para um ou vários leads |
+| DELETE | `/api/followups/:id` | Cancela follow-up |
+
+#### Chat do Lead
+| Método | Rota | Descrição |
+|--------|------|-----------|
+| GET | `/api/leads/:id/messages` | Histórico de mensagens do lead |
+| POST | `/api/leads/:id/send` | Envia mensagem para o lead (texto ou arquivo) |
+
+---
+
+### Integração com o Motor de Automação Existente
+
+No arquivo `services/baileys.js` (já existente), adicionar dentro do listener `messages.upsert`:
+
+```js
+// Após processar regras de automação, atualizar ou criar o lead
+async function handleLeadUpdate(message, connectionId) {
+  const phone = message.key.remoteJid.replace('@s.whatsapp.net', '');
+  if (phone.includes('@g')) return; // ignorar grupos
+
+  let lead = await db.leads.findByPhone(phone, connectionId);
+
+  if (!lead) {
+    // Novo contato = novo lead
+    lead = await db.leads.create({
+      phone,
+      connectionId,
+      name: message.pushName || phone,
+      column: 'novo_lead',
+      tags: ['novo_lead'],
+      firstContactAt: new Date().toISOString(),
+      lastMessageAt: new Date().toISOString(),
+      lastMessageFrom: 'contact',
+      lastMessageBody: extractMessageText(message),
+    });
+    io.emit('lead:new', lead);
+  } else {
+    // Atualizar último contato
+    lead = await db.leads.update(lead.id, {
+      lastMessageAt: new Date().toISOString(),
+      lastMessageFrom: message.key.fromMe ? 'us' : 'contact',
+      lastMessageBody: extractMessageText(message),
+      name: message.pushName || lead.name,
+    });
+    io.emit('lead:updated', lead);
+  }
+
+  // Salvar mensagem no histórico do lead
+  await db.messages.save({
+    leadId: lead.id,
+    from: message.key.fromMe ? 'us' : 'contact',
+    body: extractMessageText(message),
+    type: detectMessageType(message),
+    mediaUrl: null,
+    timestamp: new Date().toISOString(),
+  });
+
+  io.emit('lead:message', { leadId: lead.id, message: { ... } });
+}
+```
+
+#### Serviço de Follow-up (`services/followUpService.js`)
+- Usar `node-cron` com job a cada minuto: `* * * * *`
+- A cada tick: buscar follow-ups com `status: 'pending'` e `scheduledAt <= now`
+- Para cada um: buscar o lead, enviar mensagem via instância Baileys correspondente, atualizar status para `sent`
+- Ao enviar, salvar mensagem no histórico do lead e emitir `lead:updated`
+- Em caso de erro: status `failed`, registrar erro
+
+---
+
+### Novos Eventos Socket.IO
+
+```
+lead:new           → { lead }                    — novo contato/lead criado
+lead:updated       → { lead }                    — lead atualizado (coluna, tags, etc)
+lead:message       → { leadId, message }         — nova mensagem de/para lead
+followup:sent      → { followUpId, leadId }      — follow-up enviado com sucesso
+followup:failed    → { followUpId, leadId, err } — follow-up falhou
+```
+
+---
+
+## FRONTEND — Novas Páginas
+
+### Adicionar ao Sidebar
+- 📋 CRM / Kanban
+- 📊 Métricas de Leads
+- 🔔 Follow-ups
+
+---
+
+### Página: CRM Kanban (`/crm`)
+
+#### Layout
+- **Topo**: barra com filtros rápidos + botão "Novo Lead" + busca
+- **Corpo**: board horizontal com scroll, uma coluna por estágio
+
+#### Filtros no topo
+- Conexão (select)
+- Período de entrada: date range picker (Hoje / 7 dias / 30 dias / Personalizado)
+- Etiqueta (multi-select com cores)
+- Busca por nome ou número
+
+#### Cada coluna do Kanban
+- Header: nome da coluna, cor, contador de leads
+- Scroll vertical interno independente
+- Botão `+` para adicionar lead diretamente naquela coluna
+- Drag-and-drop de cards entre colunas (usar `@dnd-kit/core`)
+
+#### Card de Lead
+```
+┌─────────────────────────────────┐
+│ 🟢 João Silva          [···]   │  ← menu de ações
+│ +55 11 99999-0000               │
+│ ⏱ Há 2 horas                   │  ← tempo desde último contato
+│ 💬 "Quero saber os preços"      │  ← preview última mensagem
+│                                 │
+│ [Novo Lead] [Instagram]         │  ← etiquetas (chips coloridos)
+│                                 │
+│ 📩 Enviamos • 🕐 14:30          │  ← quem enviou por último + horário
+└─────────────────────────────────┘
+```
+
+- Indicador visual: borda lateral da cor da etiqueta principal
+- Badge de alerta 🔴 se a última mensagem foi nossa há mais de X horas (configurável)
+- Clique no card → abre **Painel Lateral do Lead**
+
+#### Menu de ações do card (`···`)
+- Mover para coluna (submenu)
+- Adicionar etiqueta
+- Agendar follow-up
+- Arquivar
+- Abrir conversa
+
+#### Painel Lateral do Lead (Drawer à direita, ~480px)
+Dividido em abas:
+
+**Aba: Conversa**
+- Chat completo estilo WhatsApp Web (bolhas de mensagem)
+- Campo de texto na base + botão de envio
+- Botão de anexar arquivo
+- Suporte a variáveis `{business.*}` com botão de inserção
+- Indicador de "Aguardando resposta" se última mensagem é nossa
+
+**Aba: Detalhes**
+- Nome (editável inline)
+- Número
+- Conexão vinculada
+- Coluna atual (select para mover)
+- Etiquetas (multi-select com chips coloridos, criar nova inline)
+- Data de entrada
+- Notas (textarea livre, salvo com debounce)
+- Campos customizados (pares chave/valor adicionados pelo usuário)
+
+**Aba: Follow-ups**
+- Lista de follow-ups agendados para este lead
+- Status: pendente / enviado / cancelado
+- Botão "Agendar Follow-up":
+  - Tipo: texto ou arquivo
+  - Mensagem com suporte a variáveis
+  - Data e hora do envio
+  - Botão confirmar
+
+**Aba: Histórico de Etiquetas**
+- Log de todas as mudanças de coluna e etiquetas com data/hora
+
+---
+
+### Página: Métricas de Leads (`/metrics`)
+
+#### Filtros no topo
+- Período: Hoje / 7 dias / 30 dias / 90 dias / Personalizado (date range)
+- Conexão: todas ou específica
+- Granularidade do gráfico: Por hora / Por dia / Por semana
+
+#### Cards de KPI
+```
+┌──────────────┐ ┌──────────────┐ ┌──────────────┐ ┌──────────────┐
+│  Total Leads │ │ Leads Hoje   │ │  Convertidos │ │ Taxa Convers.│
+│     1.247    │ │      38      │ │     312      │ │    25,02%    │
+│  ▲ +12% mês  │ │  ▲ +5 ontem │ │  ▲ +8 semana │ │  ▲ +2,1 pp  │
+└──────────────┘ └──────────────┘ └──────────────┘ └──────────────┘
+┌──────────────┐ ┌──────────────┐ ┌──────────────┐ ┌──────────────┐
+│ Sem Resposta │ │  Avg. Tempo  │ │  Follow-ups  │ │  Arquivados  │
+│      47      │ │  Resposta    │ │  Pendentes   │ │     89       │
+│  ⚠ atenção  │ │    4h 23min  │ │     15       │ │              │
+└──────────────┘ └──────────────┘ └──────────────┘ └──────────────┘
+```
+
+#### Gráfico: Entradas de Leads ao longo do tempo
+- Gráfico de barras (Recharts ou Chart.js)
+- Eixo X: período filtrado (horas, dias, semanas)
+- Eixo Y: quantidade de leads
+- Tooltip com valor exato ao passar o mouse
+- Opção de sobrepor linha de "Convertidos para Cliente" no mesmo gráfico
+
+#### Distribuição por Coluna
+- Gráfico de barras horizontais ou donut
+- Cada coluna com sua cor correspondente
+- Percentual e valor absoluto
+
+#### Distribuição por Etiqueta
+- Lista com badge colorido, contador e barra de proporção
+
+#### Tabela: Leads sem resposta (aguardando nossa resposta)
+- Colunas: Nome, Número, Conexão, Última mensagem deles, Há quanto tempo
+- Ordenado por "há mais tempo sem resposta" primeiro
+- Checkbox para selecionar múltiplos
+- Botão **"Agendar Follow-up em Massa"** para selecionados
+- Filtro: "sem resposta há mais de X horas" (slider)
+
+---
+
+### Página: Follow-ups (`/followups`)
+
+- Lista de todos os follow-ups agendados (pendentes, enviados, cancelados, falhos)
+- Filtros: status, conexão, data
+- Colunas: Lead, Número, Mensagem (preview), Agendado para, Status, Ações
+- Botão **"Novo Follow-up em Massa"**:
+  - Selecionar leads por filtro (coluna, etiqueta, sem resposta há X horas)
+  - Preview do total de leads selecionados
+  - Escrever mensagem com variáveis
+  - Definir data/hora do envio ou delay (ex: "em 2 horas")
+  - Confirmar agendamento
+
+---
+
+## Gerenciamento de Colunas (acessível via Settings ou modal)
+
+- Lista das colunas atuais com drag-and-drop para reordenar
+- Editar nome e cor de cada coluna
+- Botão "+ Nova Coluna"
+- Ao remover coluna: modal pergunta para qual coluna mover os leads existentes
+
+---
+
+## Estética — Padrão do Sistema Existente
+
+Seguir o dark theme já definido:
+- Fundo `#080c10`, cards `#111827`, bordas `#1f2937`
+- Verde `#25D366` para ações positivas
+- Âmbar `#f59e0b` para alertas
+- Vermelho `#ef4444` para erros/perdidos
+- Fonte `Syne` para títulos, `DM Sans` para corpo, `JetBrains Mono` para dados
+
+**Elementos específicos do CRM:**
+- Colunas do Kanban com header colorido com a cor da coluna (gradiente sutil)
+- Cards com sombra `box-shadow: 0 2px 8px rgba(0,0,0,0.4)` e hover com elevação
+- Drag-and-drop com feedback visual: card sendo arrastado fica semitransparente, coluna de destino acende com a cor dela
+- Bolhas do chat: mensagens nossas em verde escuro `#1a3a2a`, mensagens deles em `#1f2937`
+- Etiquetas como chips com a cor de fundo suave (10% opacidade) e texto e borda na cor da tag
+- Gráficos com grid sutil e animação de entrada
+
+---
+
+## Expansão da Estrutura de Pastas
+
+```
+backend/
+├── src/
+│   ├── routes/
+│   │   ├── leads.js            ← NOVO
+│   │   ├── columns.js          ← NOVO
+│   │   ├── tags.js             ← NOVO
+│   │   ├── metrics.js          ← NOVO
+│   │   └── followups.js        ← NOVO
+│   ├── services/
+│   │   ├── leadService.js      ← NOVO (criação, update, upsert via mensagem)
+│   │   ├── followUpService.js  ← NOVO (scheduler com node-cron)
+│   │   └── metricsService.js   ← NOVO (agregações e cálculos)
+│   └── db/
+│       └── db.js               ← EXPANDIR com leads, columns, tags, followups, messages
+├── data/
+│   ├── leads.json              ← NOVO
+│   ├── columns.json            ← NOVO
+│   ├── tags.json               ← NOVO
+│   ├── followUpQueue.json      ← NOVO
+│   └── leadMessages.json       ← NOVO (histórico de conversas por lead)
+
+frontend/
+├── src/
+│   ├── pages/
+│   │   ├── CRM.jsx             ← NOVO
+│   │   ├── Metrics.jsx         ← NOVO
+│   │   └── FollowUps.jsx       ← NOVO
+│   └── components/
+│       ├── CRM/
+│       │   ├── KanbanBoard.jsx
+│       │   ├── KanbanColumn.jsx
+│       │   ├── LeadCard.jsx
+│       │   ├── LeadDrawer.jsx
+│       │   ├── ChatTab.jsx
+│       │   ├── DetailsTab.jsx
+│       │   ├── FollowUpTab.jsx
+│       │   └── ColumnSettings.jsx
+│       ├── Metrics/
+│       │   ├── KPICard.jsx
+│       │   ├── LeadsTimeline.jsx
+│       │   ├── ColumnDistribution.jsx
+│       │   ├── TagDistribution.jsx
+│       │   └── NoReplyTable.jsx
+│       └── FollowUps/
+│           ├── FollowUpList.jsx
+│           └── BulkFollowUpModal.jsx
+```
+
+---
+
+## Regras de Negócio Importantes
+
+1. **Criação automática de lead**: toda mensagem recebida de um número desconhecido gera um lead na coluna `novo_lead` com a tag `novo_lead` — sem intervenção manual
+2. **Atualização de nome**: sempre que o Baileys retornar `pushName` diferente do salvo, atualizar o nome do lead automaticamente
+3. **lastMessageFrom**: rastrear se a última mensagem foi `'contact'` ou `'us'` — usado para filtro de "sem resposta" e alerta visual no card
+4. **Deduplicação**: nunca criar dois leads com o mesmo `phone` + `connectionId`
+5. **Arquivamento vs Exclusão**: leads não devem ser deletados por padrão — apenas arquivados. A exclusão permanente deve ter confirmação explícita
+6. **Movimentação automática de coluna**: quando a automação existente responde uma regra tipo `first_message`, mover automaticamente o lead de `novo_lead` para `em_conversa`
+7. **Follow-up não cria novo lead**: o envio de follow-up atualiza `lastMessageFrom: 'us'` e `lastMessageAt` do lead
+8. **Limite de follow-ups por lead**: não permitir mais de 3 follow-ups pendentes para o mesmo lead simultaneamente — exibir aviso no frontend
+9. **Histórico imutável**: mensagens salvas em `leadMessages.json` nunca devem ser alteradas — apenas inseridas
+10. **Performance do Kanban**: no carregamento inicial, buscar no máximo 50 leads por coluna. Implementar "Carregar mais" por coluna para boards com muitos leads

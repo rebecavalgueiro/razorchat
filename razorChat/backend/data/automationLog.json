@@ -1,0 +1,68 @@
+[
+  {
+    "connectionId": "conn_199b77b0",
+    "ruleId": "rule_80dabd94",
+    "ruleName": "Teste",
+    "phone": "238138790252564",
+    "responseType": "text",
+    "unitId": null,
+    "unitName": "Boa Viagem",
+    "status": "sent",
+    "timestamp": "2026-03-22T16:33:32.910Z"
+  },
+  {
+    "connectionId": "conn_199b77b0",
+    "ruleId": "rule_80dabd94",
+    "ruleName": "Teste",
+    "phone": "238138790252564",
+    "responseType": "text",
+    "unitId": null,
+    "unitName": "Boa Viagem",
+    "status": "sent",
+    "timestamp": "2026-03-22T16:05:41.058Z"
+  },
+  {
+    "connectionId": "conn_199b77b0",
+    "ruleId": "rule_80dabd94",
+    "ruleName": "Teste",
+    "phone": "238138790252564",
+    "responseType": "text",
+    "unitId": null,
+    "unitName": "Boa Viagem",
+    "status": "sent",
+    "timestamp": "2026-03-22T16:02:38.419Z"
+  },
+  {
+    "connectionId": "conn_199b77b0",
+    "ruleId": "rule_80dabd94",
+    "ruleName": "Teste",
+    "phone": "238138790252564",
+    "responseType": "text",
+    "unitId": null,
+    "unitName": "Boa Viagem",
+    "status": "sent",
+    "timestamp": "2026-03-22T16:02:20.482Z"
+  },
+  {
+    "connectionId": "conn_199b77b0",
+    "ruleId": "rule_80dabd94",
+    "ruleName": "Teste",
+    "phone": "137623704187090",
+    "responseType": "text",
+    "unitId": null,
+    "unitName": "Boa Viagem",
+    "status": "sent",
+    "timestamp": "2026-03-22T15:59:24.886Z"
+  },
+  {
+    "connectionId": "conn_199b77b0",
+    "ruleId": "rule_80dabd94",
+    "ruleName": "Teste",
+    "phone": "238138790252564",
+    "responseType": "text",
+    "unitId": null,
+    "unitName": "Boa Viagem",
+    "status": "sent",
+    "timestamp": "2026-03-22T15:58:25.307Z"
+  }
+]

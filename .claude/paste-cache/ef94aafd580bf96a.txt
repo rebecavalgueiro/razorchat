@@ -1,0 +1,438 @@
+ck
+- **Runtime**: Node.js
+- **Framework**: Express
+- **WhatsApp**: `@whiskeysockets/baileys` (latest)
+- **Realtime**: `socket.io`
+- **Upload**: `multer`
+- **Agendamento**: `node-cron` (para disparos agendados)
+- **QR Code**: `qrcode` (base64)
+- **Sessões Baileys**: `./sessions/{connectionId}/` via `useMultiFileAuthState`
+- **Banco de dados**: `lowdb` ou JSON em arquivo — persistindo conexões, regras, negócio e histórico
+
+### Portas
+- Backend: `3001`
+- CORS liberado para: `http://31.97.241.99:5173`
+
+---
+
+## Endpoints REST
+
+### Conexões
+| Método | Rota | Descrição |
+|--------|------|-----------|
+| GET | `/api/connections` | Lista todas as conexões |
+| POST | `/api/connections` | Cria nova conexão (inicia instância Baileys) |
+| DELETE | `/api/connections/:id` | Desconecta e remove sessão |
+| GET | `/api/connections/:id/qr` | QR Code base64 |
+| GET | `/api/connections/:id/status` | Status: `qr_pending`, `connected`, `disconnected` |
+
+### Negócio
+| Método | Rota | Descrição |
+|--------|------|-----------|
+| GET | `/api/business` | Retorna informações do negócio |
+| PUT | `/api/business` | Salva/atualiza informações do negócio |
+
+### Regras de Automação
+| Método | Rota | Descrição |
+|--------|------|-----------|
+| GET | `/api/rules` | Lista todas as regras |
+| POST | `/api/rules` | Cria nova regra |
+| PUT | `/api/rules/:id` | Atualiza regra |
+| DELETE | `/api/rules/:id` | Remove regra |
+| PATCH | `/api/rules/:id/toggle` | Ativa/desativa regra |
+
+### Disparos em Massa
+| Método | Rota | Descrição |
+|--------|------|-----------|
+| POST | `/api/blast/text` | Inicia disparo de texto |
+| POST | `/api/blast/file` | Inicia disparo de arquivo |
+| GET | `/api/blast/history` | Histórico de disparos |
+| DELETE | `/api/blast/:blastId/cancel` | Cancela disparo em andamento |
+
+---
+
+## Modelo de Dados
+
+### Negócio (`business.json`)
+```json
+{
+  "name": "Nome da Empresa",
+  "segment": "Varejo / Serviços / etc",
+  "description": "Descrição do negócio para contextualizar respostas",
+  "address": "Endereço completo",
+  "hours": "Seg-Sex 08h-18h, Sáb 08h-12h",
+  "phone": "5511999990000",
+  "email": "contato@empresa.com",
+  "website": "https://empresa.com",
+  "socialMedia": {
+    "instagram": "@empresa",
+    "facebook": "empresa"
+  },
+  "customFields": [
+    { "label": "CNPJ", "value": "00.000.000/0001-00" },
+    { "label": "Política de troca", "value": "7 dias após a compra" }
+  ]
+}
+```
+
+### Regra de Automação (`rules.json`)
+```json
+{
+  "id": "rule_abc123",
+  "name": "Boas-vindas",
+  "enabled": true,
+  "connectionId": "conn_xyz",
+  "trigger": {
+    "type": "keyword | first_message | any_message | schedule | no_reply",
+    "keywords": ["oi", "olá", "boa tarde", "bom dia"],
+    "matchMode": "contains | exact | starts_with",
+    "caseSensitive": false,
+    "noReplyAfterMinutes": 30
+  },
+  "conditions": {
+    "onlyOnce": true,
+    "cooldownMinutes": 60,
+    "onlyNewContacts": false,
+    "allowedHours": { "start": "08:00", "end": "18:00" },
+    "allowedDays": ["mon","tue","wed","thu","fri"]
+  },
+  "response": {
+    "type": "text | file | sequence",
+    "text": "Olá! Bem-vindo à {business.name}. Como posso te ajudar?",
+    "fileUrl": null,
+    "caption": null,
+    "sequence": [
+      { "type": "text", "content": "Olá! 👋", "delayMs": 500 },
+      { "type": "text", "content": "Bem-vindo à {business.name}!", "delayMs": 1500 },
+      { "type": "file", "fileUrl": "menu.pdf", "caption": "Nosso cardápio:", "delayMs": 2000 }
+    ]
+  },
+  "priority": 1,
+  "createdAt": "2026-01-01T00:00:00Z"
+}
+```
+
+### Variáveis de template disponíveis nas mensagens
+- `{business.name}` → Nome do negócio
+- `{business.hours}` → Horário de funcionamento
+- `{business.address}` → Endereço
+- `{business.phone}` → Telefone
+- `{business.website}` → Site
+- `{contact.name}` → Nome do contato salvo no WhatsApp (se disponível)
+- `{contact.phone}` → Número do contato
+- `{date}` → Data atual (ex: 22/03/2026)
+- `{time}` → Hora atual (ex: 14:35)
+- `{weekday}` → Dia da semana por extenso (ex: Segunda-feira)
+
+---
+
+## Lógica do Motor de Automação
+
+### Processamento de mensagens recebidas
+Ao receber uma mensagem via Baileys (`messages.upsert`):
+
+1. Ignorar mensagens enviadas pelo próprio bot (`fromMe: true`)
+2. Ignorar grupos (a menos que uma regra específica permita)
+3. Carregar todas as regras ativas para a conexão recebente
+4. Ordenar regras por `priority` (menor número = maior prioridade)
+5. Para cada regra, verificar:
+   - O trigger bate com a mensagem recebida?
+   - As condições são satisfeitas (cooldown, horário, dias da semana)?
+6. Executar a **primeira regra** que passar em todos os critérios
+7. Registrar a resposta no histórico de automação
+8. Aplicar delay entre mensagens em sequências
+
+### Tipos de trigger
+- `keyword`: dispara se a mensagem contém/é/começa com uma das palavras-chave
+- `first_message`: dispara apenas na primeira mensagem de um número nunca antes respondido
+- `any_message`: dispara para qualquer mensagem recebida (usar com cooldown obrigatório)
+- `schedule`: agendamento via cron (ex: mensagem programada para horário específico)
+- `no_reply`: dispara se o contato enviou mensagem e não recebeu resposta após X minutos
+
+### Cooldown
+- Manter registro em memória (ou JSON) de `{ connectionId, phone, ruleId, lastFiredAt }`
+- Bloquear disparo se `now - lastFiredAt < cooldownMinutes * 60000`
+
+---
+
+## Socket.IO — Eventos em Tempo Real
+
+### Conexões
+- `connection:qr` → `{ connectionId, qr: "base64..." }`
+- `connection:ready` → `{ connectionId, phone: "5511..." }`
+- `connection:disconnected` → `{ connectionId }`
+- `connection:message_received` → `{ connectionId, from, body, timestamp }`
+
+### Automação
+- `automation:triggered` → `{ connectionId, ruleId, ruleName, phone, matchedKeyword }`
+- `automation:sent` → `{ connectionId, ruleId, phone, responseType }`
+- `automation:error` → `{ connectionId, ruleId, phone, error }`
+
+### Disparo em Massa
+- `blast:progress` → `{ blastId, total, sent, failed, current }`
+- `blast:done` → `{ blastId, summary: { total, sent, failed, duration } }`
+- `blast:cancelled` → `{ blastId }`
+
+---
+
+## Gerenciamento do Baileys
+
+- Cada conexão = uma instância isolada de `makeWASocket`
+- Salvar auth com `useMultiFileAuthState('./sessions/{connectionId}')`
+- Ao criar conexão: iniciar socket, escutar `connection.update`, emitir QR via Socket.IO
+- Ao conectar: salvar número em DB, emitir `connection:ready`
+- Ao desconectar inesperadamente: tentar reconexão automática com backoff exponencial (3 tentativas)
+- Ao deletar conexão: chamar `socket.logout()`, apagar pasta `./sessions/{id}`, remover do DB
+- Registrar listener de `messages.upsert` em cada instância para o motor de automação
+
+---
+
+## FRONTEND — React
+
+### Stack
+- **Bundler**: Vite
+- **UI**: React 18
+- **Estilização**: Tailwind CSS
+- **Ícones**: Lucide React
+- **HTTP**: Axios
+- **Realtime**: `socket.io-client`
+- **Notificações**: `react-hot-toast`
+- **Drag and drop**: `react-dropzone`
+- **Editor de regras**: componentes customizados
+
+### Configuração Vite
+```js
+server: {
+  host: '0.0.0.0',
+  port: 5173,
+  proxy: { '/api': 'http://31.97.241.99:3001' }
+}
+```
+
+---
+
+## Páginas e Funcionalidades
+
+### 1. Dashboard (`/`)
+- Cards de resumo:
+  - Conexões ativas / total
+  - Regras ativas
+  - Respostas automáticas hoje
+  - Mensagens disparadas hoje
+- Feed em tempo real das últimas automações disparadas (via Socket.IO)
+- Gráfico simples de atividade das últimas 24h (barras por hora)
+- Alertas de conexões desconectadas com botão de reconectar
+
+### 2. Conexões (`/connections`)
+- Botão **"+ Nova Conexão"**: abre modal com campo de nome → chama POST → exibe QR Code base64 em tempo real
+- QR se atualiza via Socket.IO até conexão estabelecida
+- Lista de conexões com:
+  - Nome da conexão
+  - Número conectado (quando disponível)
+  - Badge: 🟡 Aguardando QR / 🟢 Conectado / 🔴 Desconectado
+  - Contador de regras vinculadas
+  - Botões: Ver QR novamente / Remover
+
+### 3. Informações do Negócio (`/business`)
+- Formulário completo com todos os campos do modelo `business.json`
+- Seção de **Campos Personalizados**: lista dinâmica onde o usuário pode adicionar pares chave/valor (ex: "Política de entrega", "Prazo de pagamento")
+- Preview ao vivo: painel lateral mostrando como as variáveis `{business.*}` serão substituídas nas mensagens
+- Botão Salvar com feedback visual
+- Dica informativa listando todas as variáveis de template disponíveis
+
+### 4. Regras de Automação (`/rules`)
+
+#### Lista de Regras
+- Cards para cada regra com:
+  - Nome e descrição
+  - Badge de tipo de trigger
+  - Toggle de ativo/inativo
+  - Conexão vinculada
+  - Prioridade (drag-and-drop para reordenar)
+  - Botões: Editar / Duplicar / Excluir
+- Botão **"+ Nova Regra"** → abre editor lateral (drawer)
+
+#### Editor de Regra (Drawer lateral ou Modal amplo)
+O editor deve ter seções colapsáveis:
+
+**Seção 1 — Identificação**
+- Nome da regra (obrigatório)
+- Conexão vinculada (select com conexões ativas)
+- Prioridade (número)
+
+**Seção 2 — Gatilho (Trigger)**
+- Tipo de trigger (radio/select):
+  - `Palavra-chave`: exibe campo para adicionar palavras/frases (chips), modo de correspondência (contém / exata / começa com), sensibilidade a maiúsculas
+  - `Primeira mensagem`: sem configuração extra
+  - `Qualquer mensagem`: aviso sobre uso responsável com cooldown
+  - `Sem resposta`: campo "após X minutos sem resposta"
+- Preview do trigger: texto explicativo mostrando quando a regra vai disparar
+
+**Seção 3 — Condições**
+- Ativar cooldown: toggle + campo de minutos
+- Somente novos contatos: toggle
+- Horário permitido: toggle + campos de início e fim (HH:MM)
+- Dias da semana: checkboxes (Seg, Ter, Qua, Qui, Sex, Sáb, Dom)
+- Somente disparar uma vez por contato: toggle
+
+**Seção 4 — Resposta**
+- Tipo: `Texto simples` / `Arquivo` / `Sequência`
+  - **Texto simples**: textarea com suporte a variáveis. Botões clicáveis para inserir variáveis no cursor (ex: clicar em `{business.name}` insere no texto)
+  - **Arquivo**: upload de arquivo + campo de legenda com suporte a variáveis
+  - **Sequência**: lista de passos que podem ser texto ou arquivo, cada um com delay configurável. Botão para adicionar passo, reordenar por drag-and-drop
+- Preview da mensagem: painel mostrando como a mensagem ficará com as variáveis substituídas pelos dados do negócio
+
+**Rodapé do editor**: Botões Cancelar / Salvar Rascunho / Salvar e Ativar
+
+### 5. Disparos em Massa (`/blast`)
+- Seletor de conexão (apenas conectadas)
+- Área de números: textarea grande (um por linha), com:
+  - Contador de números detectados
+  - Botão para limpar duplicatas automaticamente
+  - Normalização automática (remove formatação, adiciona DDI 55 se necessário)
+- Toggle: **Texto** ou **Arquivo**
+  - Texto: textarea para mensagem com suporte a variáveis e botões de inserção
+  - Arquivo: área drag-and-drop + legenda opcional
+- Delay entre mensagens: slider 1s–30s
+- Agendamento opcional: toggle → exibe datetime picker para agendar o disparo
+- Botão **Disparar Agora** ou **Agendar**
+- **Painel de progresso em tempo real**:
+  - Barra de progresso animada
+  - Contador `X de Y enviados (Z falhas)`
+  - Log ao vivo dos últimos envios com status
+  - Botão Cancelar disparo
+  - Resumo final com tempo decorrido
+
+### 6. Histórico (`/history`)
+- Tabs: **Automação** | **Disparos em Massa**
+- Tabela paginada com filtros por conexão, data e status
+- Aba Automação: data/hora, regra disparada, número, tipo de resposta, status
+- Aba Disparos: data/hora, conexão, tipo, total, enviados, falhas — com expansão para detalhe por número
+
+---
+
+## Estética do Frontend
+
+- **Tema**: Dark premium — fundo `#080c10`, cards `#111827`, bordas `#1f2937`
+- **Cor primária**: Verde WhatsApp `#25D366` — botões principais, badges conectado, destaques
+- **Cor secundária**: Âmbar `#f59e0b` — alertas, regras pausadas, avisos
+- **Cor de erro**: Vermelho suave `#ef4444`
+- **Tipografia**:
+  - Títulos e labels: `Syne` (Google Fonts) — peso bold, moderno e direto
+  - Corpo e campos: `DM Sans` — legível e limpo
+  - Dados, números, logs: `JetBrains Mono` — monoespacado
+- **Animações**: entrada dos cards com fade+translate, loading skeleton nos dados, transição do drawer de regras, barra de progresso fluida
+- **Componentes**: inputs com bordas que acendem em verde ao focar, toggles estilizados, badges com ponto pulsante para status ao vivo
+
+---
+
+## Estrutura de Pastas Esperada
+
+```
+backend/
+├── src/
+│   ├── index.js
+│   ├── routes/
+│   │   ├── connections.js
+│   │   ├── business.js
+│   │   ├── rules.js
+│   │   └── blast.js
+│   ├── services/
+│   │   ├── baileys.js          # Gerenciador de instâncias
+│   │   ├── automationEngine.js # Motor de regras e respostas
+│   │   ├── templateEngine.js   # Substituição de variáveis
+│   │   └── blastService.js     # Fila de disparo em massa
+│   ├── db/
+│   │   └── db.js               # Camada de acesso ao JSON DB
+│   └── uploads/                # Arquivos temporários de upload
+├── sessions/                   # Auth state Baileys por conexão
+├── data/
+│   ├── connections.json
+│   ├── business.json
+│   ├── rules.json
+│   ├── blastHistory.json
+│   └── automationLog.json
+└── package.json
+
+frontend/
+├── src/
+│   ├── main.jsx
+│   ├── App.jsx
+│   ├── api/api.js
+│   ├── socket/socket.js
+│   ├── pages/
+│   │   ├── Dashboard.jsx
+│   │   ├── Connections.jsx
+│   │   ├── Business.jsx
+│   │   ├── Rules.jsx
+│   │   ├── Blast.jsx
+│   │   └── History.jsx
+│   └── components/
+│       ├── Layout/
+│       │   ├── Sidebar.jsx
+│       │   └── TopBar.jsx
+│       ├── Connections/
+│       │   ├── QRModal.jsx
+│       │   └── ConnectionCard.jsx
+│       ├── Rules/
+│       │   ├── RuleCard.jsx
+│       │   ├── RuleDrawer.jsx
+│       │   ├── TriggerEditor.jsx
+│       │   ├── ConditionsEditor.jsx
+│       │   ├── ResponseEditor.jsx
+│       │   └── VariableInserter.jsx
+│       ├── Blast/
+│       │   ├── NumbersInput.jsx
+│       │   ├── FileUpload.jsx
+│       │   └── ProgressPanel.jsx
+│       └── ui/
+│           ├── Badge.jsx
+│           ├── Toggle.jsx
+│           ├── Slider.jsx
+│           └── SkeletonLoader.jsx
+├── index.html
+├── vite.config.js
+├── tailwind.config.js
+└── package.json
+```
+
+---
+
+## Scripts e Inicialização
+
+### `package.json` na raiz
+```json
+{
+  "scripts": {
+    "dev": "concurrently \"npm run dev --prefix backend\" \"npm run dev --prefix frontend\"",
+    "install:all": "npm install --prefix backend && npm install --prefix frontend"
+  }
+}
+```
+
+### `README.md` com instruções
+```bash
+# Instalar dependências
+npm run install:all
+
+# Iniciar sistema completo
+npm run dev
+
+# Backend em: http://31.97.241.99:3001
+# Frontend em: http://31.97.241.99:5173
+```
+
+---
+
+## Observações Críticas de Implementação
+
+1. **Baileys não exige API key** — opera via sessão local salva em arquivos
+2. **Isolamento de instâncias**: cada conexão tem seu próprio objeto socket Baileys, listeners e sessão — nunca compartilhar entre conexões
+3. **Motor de regras thread-safe**: usar flag em memória para evitar que a mesma regra dispare duas vezes simultaneamente para o mesmo contato
+4. **Sequências de resposta**: executar os passos da sequência com Promise encadeadas respeitando o `delayMs` de cada passo
+5. **Template engine**: substituir variáveis antes de enviar — função `interpolate(text, { business, contact, date, time, weekday })`
+6. **Grupos**: ignorar mensagens de grupos por padrão — adicionar opção futura na regra para permitir grupos específicos
+7. **Arquivos de upload**: salvar em `./uploads/` com nome único (UUID), referenciar no DB; criar rota GET `/uploads/:filename` para servir os arquivos
+8. **Reconexão automática**: ao receber `connection.update` com `connection: 'close'`, verificar `lastDisconnect.error` e decidir se reconecta ou não (logout intencional não reconecta)
+9. **Logs**: salvar todos os eventos de automação com timestamp, connectionId, ruleId, phone, status e erro (se houver) em `automationLog.json`
+10. **Disparo em massa não bloqueia automação**: ambos devem rodar de forma independente — o disparo usa a mesma instância Baileys mas não interfere no listener de mensagens recebidas

@@ -1,0 +1,49 @@
+import axios from 'axios'
+
+const api = axios.create({
+  baseURL: '/api',
+  timeout: 30000,
+})
+
+api.interceptors.response.use(
+  (res) => res,
+  (err) => {
+    const msg = err.response?.data?.error || err.message || 'Erro desconhecido'
+    return Promise.reject(new Error(msg))
+  }
+)
+
+// Connections
+export const getConnections = () => api.get('/connections').then((r) => r.data)
+export const createConnection = (name) => api.post('/connections', { name }).then((r) => r.data)
+export const deleteConnection = (id) => api.delete(`/connections/${id}`).then((r) => r.data)
+export const getConnectionQR = (id) => api.get(`/connections/${id}/qr`).then((r) => r.data)
+export const getConnectionStatus = (id) => api.get(`/connections/${id}/status`).then((r) => r.data)
+export const reconnectConnection = (id) => api.post(`/connections/${id}/reconnect`).then((r) => r.data)
+
+// Business
+export const getBusiness = () => api.get('/business').then((r) => r.data)
+export const saveBusiness = (data) => api.put('/business', data).then((r) => r.data)
+export const getVariables = () => api.get('/business/variables').then((r) => r.data)
+
+// Rules
+export const getRules = (connectionId) =>
+  api.get('/rules', { params: connectionId ? { connectionId } : {} }).then((r) => r.data)
+export const getRule = (id) => api.get(`/rules/${id}`).then((r) => r.data)
+export const createRule = (data) => api.post('/rules', data).then((r) => r.data)
+export const updateRule = (id, data) => api.put(`/rules/${id}`, data).then((r) => r.data)
+export const deleteRule = (id) => api.delete(`/rules/${id}`).then((r) => r.data)
+export const toggleRule = (id) => api.patch(`/rules/${id}/toggle`).then((r) => r.data)
+export const duplicateRule = (id) => api.post(`/rules/${id}/duplicate`).then((r) => r.data)
+export const reorderRules = (items) => api.put('/rules/reorder/batch', { items }).then((r) => r.data)
+
+// Blast
+export const sendTextBlast = (data) => api.post('/blast/text', data).then((r) => r.data)
+export const sendFileBlast = (formData) =>
+  api.post('/blast/file', formData, { headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data)
+export const getBlastHistory = () => api.get('/blast/history').then((r) => r.data)
+export const getBlast = (id) => api.get(`/blast/${id}`).then((r) => r.data)
+export const cancelBlast = (id) => api.delete(`/blast/${id}/cancel`).then((r) => r.data)
+
+// Stats
+export const getStats = () => api.get('/stats').then((r) => r.data)

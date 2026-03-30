@@ -1,0 +1,98 @@
+[
+  {
+    "id": "lead_mn1wr6bet4ej",
+    "phone": "238138790252564",
+    "jid": "238138790252564@lid",
+    "name": "Rebeca Valgueiro",
+    "connectionId": "conn_199b77b0",
+    "column": "novo_lead",
+    "tags": [
+      "novo_lead"
+    ],
+    "assignedTo": null,
+    "firstContactAt": "2026-03-22T15:24:45.626Z",
+    "lastMessageAt": "2026-03-22T15:41:21.905Z",
+    "lastMessageFrom": "contact",
+    "lastMessageBody": "Oi",
+    "notes": "",
+    "archived": true,
+    "wonAt": null,
+    "lostAt": null,
+    "lostReason": null,
+    "customFields": {},
+    "createdAt": "2026-03-22T15:24:45.626Z",
+    "updatedAt": "2026-03-22T15:41:21.906Z"
+  },
+  {
+    "id": "lead_fe525e9b",
+    "phone": "5581997519641",
+    "jid": "5581997519641@s.whatsapp.net",
+    "name": "Rebecateste",
+    "connectionId": "conn_199b77b0",
+    "column": "novo_lead",
+    "tags": [
+      "novo_lead"
+    ],
+    "assignedTo": null,
+    "firstContactAt": "2026-03-22T15:19:02.681Z",
+    "lastMessageAt": "2026-03-22T15:19:31.100Z",
+    "lastMessageFrom": "us",
+    "lastMessageBody": "teste",
+    "notes": "",
+    "archived": true,
+    "wonAt": null,
+    "lostAt": null,
+    "lostReason": null,
+    "customFields": {},
+    "createdAt": "2026-03-22T15:19:02.681Z",
+    "updatedAt": "2026-03-22T15:21:44.271Z"
+  },
+  {
+    "id": "lead_mn1unklkq7pq",
+    "phone": "238138790252564",
+    "jid": "238138790252564@lid",
+    "name": "Rebeca Valgueiro",
+    "connectionId": "conn_68ee3b40",
+    "column": "novo_lead",
+    "tags": [
+      "novo_lead"
+    ],
+    "assignedTo": null,
+    "firstContactAt": "2026-03-22T14:25:58.280Z",
+    "lastMessageAt": "2026-03-22T14:35:30.852Z",
+    "lastMessageFrom": "us",
+    "lastMessageBody": "Oi",
+    "notes": "",
+    "archived": true,
+    "wonAt": null,
+    "lostAt": null,
+    "lostReason": null,
+    "customFields": {},
+    "createdAt": "2026-03-22T14:25:58.280Z",
+    "updatedAt": "2026-03-22T14:35:30.853Z"
+  },
+  {
+    "id": "lead_mn1un1lhxp20",
+    "phone": "558192100643",
+    "jid": "558192100643@s.whatsapp.net",
+    "name": "558192100643",
+    "connectionId": "conn_68ee3b40",
+    "column": "novo_lead",
+    "tags": [
+      "novo_lead"
+    ],
+    "assignedTo": null,
+    "firstContactAt": "2026-03-22T14:25:33.651Z",
+    "lastMessageAt": "2026-03-22T14:26:35.689Z",
+    "lastMessageFrom": "us",
+    "lastMessageBody": "",
+    "notes": "",
+    "archived": true,
+    "wonAt": null,
+    "lostAt": null,
+    "lostReason": null,
+    "customFields": {},
+    "createdAt": "2026-03-22T14:25:33.651Z",
+    "updatedAt": "2026-03-22T14:33:42.109Z"
+  }
+]

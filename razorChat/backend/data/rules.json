@@ -1,0 +1,26 @@
+[
+  {
+    "id": "rule_80dabd94",
+    "name": "Teste",
+    "enabled": true,
+    "connectionId": "conn_199b77b0",
+    "trigger": {
+      "type": "keyword",
+      "keywords": [
+        "Teste"
+      ],
+      "matchMode": "contains",
+      "caseSensitive": false
+    },
+    "conditions": {
+      "cooldownMinutes": 0
+    },
+    "response": {
+      "type": "text",
+      "text": "Olá, testado"
+    },
+    "priority": 10,
+    "createdAt": "2026-03-22T15:35:15.670Z",
+    "updatedAt": "2026-03-22T15:58:20.201Z"
+  }
+]

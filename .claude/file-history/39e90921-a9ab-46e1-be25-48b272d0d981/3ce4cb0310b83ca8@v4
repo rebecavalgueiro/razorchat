@@ -1,0 +1,210 @@
+import makeWASocket, {
+  useMultiFileAuthState,
+  DisconnectReason,
+  fetchLatestBaileysVersion,
+  makeCacheableSignalKeyStore,
+  Browsers,
+} from '@whiskeysockets/baileys'
+import { Boom } from '@hapi/boom'
+import QRCode from 'qrcode'
+import path from 'path'
+import fs from 'fs/promises'
+import { existsSync, mkdirSync } from 'fs'
+import { fileURLToPath } from 'url'
+import pino from 'pino'
+import * as db from '../db/db.js'
+import { processIncomingMessage } from './automationEngine.js'
+import { handleLeadUpsert } from './leadService.js'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const SESSIONS_DIR = path.join(__dirname, '../../sessions')
+
+// connectionId -> { socket, retries, reconnecting }
+const instances = new Map()
+
+let _io = null
+
+export function setIO(io) {
+  _io = io
+}
+
+function emit(event, data) {
+  if (_io) _io.emit(event, data)
+}
+
+function getSessionPath(connectionId) {
+  return path.join(SESSIONS_DIR, connectionId)
+}
+
+function silentLogger() {
+  return pino({ level: 'silent' })
+}
+
+/**
+ * Cria e inicializa uma instância Baileys para um connectionId
+ */
+export async function createInstance(connectionId) {
+  if (instances.has(connectionId)) {
+    await destroyInstance(connectionId)
+  }
+
+  const sessionPath = getSessionPath(connectionId)
+  if (!existsSync(sessionPath)) mkdirSync(sessionPath, { recursive: true })
+
+  await _startSocket(connectionId, 0)
+}
+
+async function _startSocket(connectionId, retryCount) {
+  const sessionPath = getSessionPath(connectionId)
+  const { state, saveCreds } = await useMultiFileAuthState(sessionPath)
+  const { version } = await fetchLatestBaileysVersion()
+
+  const socket = makeWASocket({
+    version,
+    auth: {
+      creds: state.creds,
+      keys: makeCacheableSignalKeyStore(state.keys, silentLogger()),
+    },
+    browser: Browsers.ubuntu('Chrome'),
+    logger: silentLogger(),
+    printQRInTerminal: false,
+    generateHighQualityLinkPreview: false,
+    syncFullHistory: false,
+    markOnlineOnConnect: false,
+  })
+
+  instances.set(connectionId, { socket, retries: retryCount, reconnecting: false })
+
+  socket.ev.on('creds.update', saveCreds)
+
+  socket.ev.on('connection.update', async (update) => {
+    const { connection, lastDisconnect, qr } = update
+
+    if (qr) {
+      try {
+        const qrBase64 = await QRCode.toDataURL(qr)
+        emit('connection:qr', { connectionId, qr: qrBase64 })
+        await db.updateConnection(connectionId, { status: 'qr_pending', qr: qrBase64 })
+      } catch (err) {
+        console.error('[baileys] QR error:', err.message)
+      }
+    }
+
+    if (connection === 'open') {
+      const phone =
+        socket.user?.id?.replace(/:[^@]+@/, '@').split('@')[0] ||
+        socket.user?.id ||
+        ''
+      emit('connection:ready', { connectionId, phone })
+      await db.updateConnection(connectionId, {
+        status: 'connected',
+        phone,
+        qr: null,
+        connectedAt: new Date().toISOString(),
+      })
+      instances.set(connectionId, { socket, retries: 0, reconnecting: false })
+      console.log(`[baileys] Connection ready: ${connectionId} (${phone})`)
+    }
+
+    if (connection === 'close') {
+      const statusCode = (lastDisconnect?.error instanceof Boom)
+        ? lastDisconnect.error.output?.statusCode
+        : 0
+
+      const loggedOut = statusCode === DisconnectReason.loggedOut
+      const inst = instances.get(connectionId)
+
+      emit('connection:disconnected', { connectionId })
+      await db.updateConnection(connectionId, { status: 'disconnected', qr: null })
+      console.log(`[baileys] Connection closed: ${connectionId}, statusCode=${statusCode}`)
+
+      if (!loggedOut && inst && inst.retries < 3) {
+        const delay = Math.pow(2, inst.retries) * 3000
+        console.log(`[baileys] Reconnecting in ${delay}ms (attempt ${inst.retries + 1})...`)
+        instances.set(connectionId, { ...inst, reconnecting: true })
+        setTimeout(() => {
+          _startSocket(connectionId, (inst.retries || 0) + 1)
+        }, delay)
+      } else {
+        instances.delete(connectionId)
+      }
+    }
+  })
+
+  socket.ev.on('messages.upsert', async ({ messages, type }) => {
+    // 'notify' = mensagens recebidas; 'append' = mensagens enviadas de outro dispositivo (WhatsApp Web)
+    if (type !== 'notify' && type !== 'append') return
+    for (const msg of messages) {
+      const isFromMe = !!msg.key?.fromMe
+
+      // Automação só processa mensagens recebidas
+      if (!isFromMe && type === 'notify') {
+        try {
+          await processIncomingMessage(connectionId, socket, msg)
+        } catch (err) {
+          console.error('[baileys] Automation error:', err.message)
+        }
+      }
+
+      // CRM registra todas as mensagens (recebidas e enviadas via qualquer dispositivo)
+      try {
+        await handleLeadUpsert(connectionId, msg)
+      } catch (err) {
+        console.error('[baileys] Lead upsert error:', err.message)
+      }
+    }
+  })
+}
+
+/**
+ * Destroi/desconecta uma instância
+ */
+export async function destroyInstance(connectionId) {
+  const inst = instances.get(connectionId)
+  if (inst?.socket) {
+    try {
+      await inst.socket.logout()
+    } catch {}
+    try {
+      inst.socket.end()
+    } catch {}
+  }
+  instances.delete(connectionId)
+
+  // Remove session files
+  const sessionPath = getSessionPath(connectionId)
+  try {
+    await fs.rm(sessionPath, { recursive: true, force: true })
+  } catch {}
+}
+
+/**
+ * Retorna instância de socket para um connectionId
+ */
+export function getInstance(connectionId) {
+  return instances.get(connectionId)?.socket || null
+}
+
+/**
+ * Retorna todos os connectionIds ativos
+ */
+export function getActiveConnections() {
+  return [...instances.keys()]
+}
+
+/**
+ * Reinicializa conexões persistidas no banco ao iniciar o servidor
+ */
+export async function restoreConnections() {
+  const connections = await db.getConnections()
+  for (const conn of connections) {
+    if (conn.status === 'connected' || conn.status === 'qr_pending') {
+      console.log(`[baileys] Restoring connection: ${conn.id}`)
+      try {
+        await createInstance(conn.id)
+      } catch (err) {
+        console.error(`[baileys] Failed to restore ${conn.id}:`, err.message)
+      }
+    }
+  }
+}
