@@ -1,0 +1,44 @@
+# Dependências
+node_modules/
+*/node_modules/
+
+# Build do frontend
+frontend/dist/
+frontend/build/
+
+# Variáveis de ambiente
+.env
+.env.local
+.env.production
+
+# Sessões do Baileys
+sessions/
+
+# Uploads temporários
+backend/uploads/
+
+# Dados locais (opcional — remova se quiser versionar)
+backend/data/
+
+# Logs
+*.log
+logs/
+
+# Sistema operacional
+.DS_Store
+Thumbs.db
+
+# VSCode
+.vscode/
+.vscode-server/
+
+# Arquivos do Claude/AI
+.local/
+
+# PM2
+.pm2/
+
+# Temporários
+*.tmp
+*.temp
+.cache/
